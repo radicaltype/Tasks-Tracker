@@ -28,6 +28,9 @@ import {
 import AndroidAuthModal from './components/AndroidAuthModal';
 import FirebaseAuthDiagnosticsModal from './components/FirebaseAuthDiagnosticsModal';
 import AppPermissionsModal from './components/AppPermissionsModal';
+import GoogleTasksSyncModal from './components/GoogleTasksSyncModal';
+import { useGoogleTasksSync } from './hooks/useGoogleTasksSync';
+import { markLocalEdit } from './lib/googleTasks/store';
 import { db, auth, OperationType, handleFirestoreError } from './lib/firebase';
 import type { Task, View, TaskCategory } from './types';
 import TaskCard from './components/TaskCard';
@@ -38,7 +41,7 @@ import ReminderAlertModal from './components/ReminderAlertModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { useReminderWatcher } from './hooks/useReminderWatcher';
-import { Plus, LogOut, CheckCircle2, ListTodo, LogIn, LayoutDashboard, ArrowUpDown, Bell, Navigation, Tag, Hash, X, Search, Repeat, Smartphone, Mail, Lock, UserPlus, Sparkles, UserCheck, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Plus, LogOut, CheckCircle2, ListTodo, LogIn, LayoutDashboard, ArrowUpDown, Bell, Navigation, Tag, Hash, X, Search, Repeat, Smartphone, Mail, Lock, UserPlus, Sparkles, UserCheck, ShieldCheck, AlertTriangle, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, TASK_CATEGORIES, getCategoryConfig, normalizeTag } from './lib/utils';
 import { calculateNextDueDate } from './lib/recurrenceUtils';
@@ -64,6 +67,7 @@ export default function App() {
   const [showAndroidAuthModal, setShowAndroidAuthModal] = useState(false);
   const [showDiagnosticsModal, setShowDiagnosticsModal] = useState(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
+  const [showGoogleSyncModal, setShowGoogleSyncModal] = useState(false);
   const [authTab, setAuthTab] = useState<'google' | 'email'>('google');
   const [emailMode, setEmailMode] = useState<'login' | 'signup'>('login');
   const [emailVal, setEmailVal] = useState('');
@@ -260,6 +264,8 @@ export default function App() {
       }
 
       await updateDoc(taskRef, cleanUpdates);
+      // Note when it was edited here, so Google Tasks sync can settle conflicts by newest edit
+      if (user) markLocalEdit(user.uid, taskId);
       // Update local selected task if we're in details view
       if (selectedTask?.id === taskId) {
         setSelectedTask(prev => prev ? { ...prev, ...updates } : null);
@@ -287,7 +293,15 @@ export default function App() {
     await handleUpdateTask(taskId, { completed });
 
     // If task is being marked as completed AND has a recurrence rule, schedule next occurrence
-    if (completed && targetTask && targetTask.recurrence && user) {
+    if (completed && targetTask) {
+      await spawnNextRecurrence(targetTask);
+    }
+  };
+
+  // Creates the next occurrence of a repeating task (also used when a repeating
+  // task is ticked off in Google Tasks and the change syncs in).
+  const spawnNextRecurrence = async (targetTask: Task) => {
+    if (targetTask.recurrence && user) {
       try {
         const nextDueDate = calculateNextDueDate(targetTask.dueDate, targetTask.recurrence);
         
@@ -359,6 +373,13 @@ export default function App() {
   } = useReminderWatcher({
     tasks,
     onUpdateTask: handleUpdateTask,
+  });
+
+  // Two-way sync with Google Tasks
+  const googleSync = useGoogleTasksSync({
+    user,
+    tasks,
+    onRemoteCompleted: spawnNextRecurrence,
   });
 
   const pendingCount = useMemo(() => {
@@ -925,6 +946,19 @@ export default function App() {
                   </span>
                 )}
                 <button 
+                  onClick={() => setShowGoogleSyncModal(true)}
+                  className={cn(
+                    "relative p-2 rounded-full hover:bg-neutral-100 transition-colors",
+                    googleSync.connected ? "text-blue-600" : "text-neutral-400 hover:text-blue-600"
+                  )}
+                  title="Google Tasks Sync"
+                >
+                  <RefreshCw size={20} className={cn(googleSync.status === 'syncing' && "animate-spin")} />
+                  {(googleSync.status === 'error' || googleSync.status === 'needs_reconnect') && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-amber-500 rounded-full" />
+                  )}
+                </button>
+                <button 
                   onClick={() => setShowPermissionsModal(true)}
                   className="p-2 rounded-full hover:bg-neutral-100 text-neutral-400 hover:text-blue-600 transition-colors"
                   title="App Permissions (Notifications, GPS Location, Microphone)"
@@ -1314,6 +1348,12 @@ export default function App() {
       <AppPermissionsModal
         isOpen={showPermissionsModal}
         onClose={() => setShowPermissionsModal(false)}
+      />
+
+      <GoogleTasksSyncModal
+        isOpen={showGoogleSyncModal}
+        onClose={() => setShowGoogleSyncModal(false)}
+        sync={googleSync}
       />
 
       <OfflineIndicator />

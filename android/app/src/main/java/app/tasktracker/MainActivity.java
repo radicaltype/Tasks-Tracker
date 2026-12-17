@@ -30,6 +30,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Local plugin that gets a Google Tasks access token (see GoogleTasksAuthPlugin)
+        registerPlugin(GoogleTasksAuthPlugin.class);
         super.onCreate(savedInstanceState);
 
         if (getBridge() != null && getBridge().getWebView() != null) {

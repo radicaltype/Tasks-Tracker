@@ -15,4 +15,6 @@ ext {
     cordovaAndroidVersion = '14.0.1'
     // @capacitor-firebase/authentication: bundle native Google Sign-In
     rgcfaIncludeGoogle = true
+    // Shared by the app (Google Tasks sync) and @capacitor-firebase/authentication
+    playServicesAuthVersion = '21.3.0'
 }
