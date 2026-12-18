@@ -10,6 +10,7 @@ import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -38,6 +39,24 @@ public class MainActivity extends BridgeActivity {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new AndroidPermissionsBridge(), "AndroidPermissionsBridge");
         }
+
+        // Phone back button / back gesture: step back inside the app first
+        // (task screen -> task list) and only leave the app from the list.
+        // The web side adds a history entry each time it opens a screen.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null && webView.canGoBack()) {
+                    webView.goBack();
+                    return;
+                }
+                // Nothing to step back to: let Android do its normal thing
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
 
         // Prompt for essential runtime permissions (Notifications & Location) on startup if not yet granted
         requestStartupPermissionsIfNeeded();

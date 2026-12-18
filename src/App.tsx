@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type FormEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type FormEvent } from 'react';
 import { 
   collection, 
   query, 
@@ -57,6 +57,49 @@ export default function App() {
   const [currentView, setCurrentView] = useState<View>('list');
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [filterType, setFilterType] = useState<FilterType>('pending');
+
+  // Screen changes go through these helpers so the phone's back button
+  // (and the browser's) and the in-app back arrows always agree.
+  // Opening a screen adds one history entry; going back removes it.
+  const currentViewRef = useRef<View>('list');
+
+  const showList = () => {
+    currentViewRef.current = 'list';
+    setCurrentView('list');
+    setSelectedTask(null);
+  };
+
+  const openView = (view: Exclude<View, 'list'>) => {
+    const state = { ttView: view };
+    if (currentViewRef.current === 'list') {
+      window.history.pushState(state, '');
+    } else {
+      window.history.replaceState(state, '');
+    }
+    currentViewRef.current = view;
+    setCurrentView(view);
+  };
+
+  const returnToList = () => {
+    if (currentViewRef.current !== 'list' && window.history.state?.ttView) {
+      // The popstate listener below switches back to the list
+      window.history.back();
+      // Safety net in case the history entry was already gone
+      window.setTimeout(() => {
+        if (currentViewRef.current !== 'list') showList();
+      }, 400);
+    } else {
+      showList();
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (currentViewRef.current !== 'list') showList();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortOption>('created_desc');
@@ -224,7 +267,7 @@ export default function App() {
       }
 
       await addDoc(collection(db, 'tasks'), payload);
-      setCurrentView('list');
+      returnToList();
     } catch (error) {
       console.error("Task creation failed:", error);
       handleFirestoreError(error, OperationType.CREATE, 'tasks');
@@ -279,8 +322,7 @@ export default function App() {
   const handleDeleteTask = async (taskId: string) => {
     try {
       await deleteDoc(doc(db, 'tasks', taskId));
-      setCurrentView('list');
-      setSelectedTask(null);
+      returnToList();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `tasks/${taskId}`);
     }
@@ -549,7 +591,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-white p-6">
+      <div className="min-h-app flex items-center justify-center bg-white p-6">
         <div className="flex flex-col items-center gap-4 text-center max-w-xs">
           <div className="w-12 h-12 border-4 border-neutral-100 border-t-neutral-900 rounded-full animate-spin" />
           <div>
@@ -570,7 +612,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-neutral-50 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+      <div className="min-h-app bg-neutral-50 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
         {/* Brand Header */}
         <div className="w-14 h-14 bg-neutral-900 rounded-3xl flex items-center justify-center mb-3 shadow-lg rotate-2 text-white">
           <CheckCircle2 size={30} />
@@ -836,7 +878,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white max-w-md mx-auto relative overflow-hidden flex flex-col shadow-2xl">
+    <div className="min-h-app bg-white max-w-md mx-auto relative overflow-hidden flex flex-col shadow-2xl">
       <AnimatePresence mode="wait">
         {currentView === 'list' && (
           <motion.div
@@ -860,9 +902,9 @@ export default function App() {
                         ? "bg-emerald-600 text-white shadow-2xs" 
                         : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
                     )}
-                    title="Show only pending tasks"
+                    title="Show only active tasks"
                   >
-                    {pendingCount} Pending
+                    {pendingCount} Active
                   </button>
                   <span className="w-1 h-1 bg-neutral-300 rounded-full" />
                   <button 
@@ -973,7 +1015,7 @@ export default function App() {
                   <ShieldCheck size={20} />
                 </button>
                 <button 
-                  onClick={() => setCurrentView('dashboard')}
+                  onClick={() => openView('dashboard')}
                   className="p-2 rounded-full hover:bg-neutral-100 text-neutral-400"
                   title="Dashboard"
                 >
@@ -1038,7 +1080,7 @@ export default function App() {
                       filterType === 'completed' ? "bg-white text-neutral-900 shadow-xs" : "text-neutral-500 hover:text-neutral-700"
                     )}
                   >
-                    Done ({completedCount})
+                    Completed ({completedCount})
                   </button>
                 </div>
 
@@ -1177,7 +1219,7 @@ export default function App() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setCurrentView('add')}
+                    onClick={() => openView('add')}
                     className="text-[11px] font-medium text-neutral-400 hover:text-neutral-700 transition-colors shrink-0"
                   >
                     No custom tags yet — add #tags when creating or editing tasks
@@ -1249,7 +1291,7 @@ export default function App() {
                       }}
                       onClick={(t) => {
                         setSelectedTask(t);
-                        setCurrentView('details');
+                        openView('details');
                       }}
                     />
                   ))}
@@ -1260,7 +1302,7 @@ export default function App() {
             {/* FAB */}
             <motion.button
               whileTap={{ scale: 0.9 }}
-              onClick={() => setCurrentView('add')}
+              onClick={() => openView('add')}
               className="absolute bottom-6 right-6 w-16 h-16 bg-neutral-900 text-white rounded-3xl flex items-center justify-center shadow-2xl hover:bg-neutral-800 transition-colors z-20"
             >
               <Plus size={32} />
@@ -1279,7 +1321,7 @@ export default function App() {
           >
             <Dashboard 
               tasks={tasks} 
-              onBack={() => setCurrentView('list')} 
+              onBack={returnToList} 
               onOpenDiagnostics={() => setShowDiagnosticsModal(true)}
             />
           </motion.div>
@@ -1296,7 +1338,7 @@ export default function App() {
           >
             <AddTaskForm 
               onAdd={handleAddTask} 
-              onCancel={() => setCurrentView('list')} 
+              onCancel={returnToList} 
               userCoords={userCoords}
               existingTags={allCustomTags}
             />
@@ -1314,10 +1356,7 @@ export default function App() {
           >
             <TaskDetails 
               task={selectedTask}
-              onBack={() => {
-                setCurrentView('list');
-                setSelectedTask(null);
-              }}
+              onBack={returnToList}
               onUpdate={handleUpdateTask}
               onDelete={handleDeleteTask}
               userCoords={userCoords}
@@ -1335,7 +1374,7 @@ export default function App() {
         onCompleteTask={(taskId) => handleToggleTask(taskId, true)}
         onOpenTask={(task) => {
           setSelectedTask(task);
-          setCurrentView('details');
+          openView('details');
         }}
       />
 

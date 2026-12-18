@@ -45,7 +45,7 @@ export default function GoogleTasksSyncModal({ isOpen, onClose, sync }: Props) {
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div className="fixed inset-0 z-50 safe-overlay flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-neutral-200 overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between p-5 border-b border-neutral-100">
           <div className="flex items-center gap-2">

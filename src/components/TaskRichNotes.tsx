@@ -974,7 +974,7 @@ export default function TaskRichNotes({
 
       {/* FULLSCREEN DISTRACTION-FREE MODAL */}
       {isFullscreen && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-sm flex flex-col p-2 sm:p-6 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-sm flex flex-col p-2 sm:p-6 safe-overlay animate-in fade-in duration-200">
           <div className="bg-white w-full max-w-5xl h-full mx-auto rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-neutral-200">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 bg-white">
@@ -1087,7 +1087,7 @@ export default function TaskRichNotes({
 
       {/* Insert Link Dialog Modal */}
       {showLinkModal && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 safe-overlay bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl space-y-4">
             <div className="flex items-center gap-2 text-neutral-900">
               <div className="p-2 bg-blue-100 text-blue-600 rounded-xl">

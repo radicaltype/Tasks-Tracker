@@ -32,7 +32,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-neutral-50 flex items-center justify-center p-6 text-center">
+        <div className="min-h-app bg-neutral-50 flex items-center justify-center p-6 text-center">
           <div className="max-w-md w-full bg-white rounded-3xl border border-neutral-200/80 p-8 shadow-xl space-y-5">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 border border-amber-500/20 flex items-center justify-center mx-auto">
               <AlertTriangle size={28} />

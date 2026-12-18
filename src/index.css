@@ -1,5 +1,39 @@
 @import "tailwindcss";
 
+/*
+ * Phone edge-to-edge support.
+ * On newer Android phones the app is drawn behind the status bar and the
+ * gesture bar, so the top of each screen (including the back arrows) ended
+ * up under the clock/camera where taps don't reach it. These values are the
+ * heights of those bars: Capacitor fills --safe-area-inset-*, and browsers
+ * fill env(safe-area-inset-*). Both are 0 where there is nothing to avoid.
+ */
+:root {
+  --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+body {
+  padding-top: var(--app-safe-top);
+  padding-bottom: var(--app-safe-bottom);
+}
+
+/* Full-height screens fill what's left between the two bars */
+.min-h-app {
+  min-height: calc(100vh - var(--app-safe-top) - var(--app-safe-bottom));
+  min-height: calc(100dvh - var(--app-safe-top) - var(--app-safe-bottom));
+}
+
+/* Pop-ups that cover the whole screen keep their content clear of the bars */
+.safe-overlay {
+  padding-top: max(1rem, var(--app-safe-top));
+  padding-bottom: max(1rem, var(--app-safe-bottom));
+}
+
+.bottom-safe-4 {
+  bottom: calc(1rem + var(--app-safe-bottom));
+}
+
 /* Rich Text Notes Styling */
 .rich-notes-content {
   font-family: inherit;
