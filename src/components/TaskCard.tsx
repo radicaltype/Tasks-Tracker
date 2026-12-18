@@ -17,7 +17,9 @@ import {
   Bell,
   Repeat,
   FileText,
-  RotateCcw
+  RotateCcw,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 import type { Task, SubTask } from '../types';
 import { cn, formatTime, getGoogleMapsUrl, getGoogleCalendarUrl, getPriorityConfig, getCategoryConfig } from '../lib/utils';
@@ -29,6 +31,7 @@ import SubtaskModal from './SubtaskModal';
 interface TaskCardProps {
   task: Task;
   onToggle: (taskId: string, completed: boolean) => void;
+  onArchive?: (taskId: string, archived: boolean) => void;
   onClick: (task: Task) => void;
   onUpdateTask?: (taskId: string, updates: Partial<Task>) => void;
   onDelete?: (taskId: string) => void;
@@ -36,7 +39,7 @@ interface TaskCardProps {
   selectedTag?: string;
 }
 
-const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, onClick, onUpdateTask, onDelete, onSelectTag, selectedTag }) => {
+const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, onArchive, onClick, onUpdateTask, onDelete, onSelectTag, selectedTag }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [editingSubtask, setEditingSubtask] = useState<SubTask | null>(null);
   const [isAddSubtaskOpen, setIsAddSubtaskOpen] = useState(false);
@@ -357,51 +360,58 @@ const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, onClick, onUpdateTa
             )}
           </div>
 
-          {/* Right Action Icons: Quick Action Buttons & Details Chevron */}
-          <div className="flex items-center gap-1 shrink-0 self-center">
-            {/* Quick Action Button: Toggle Completion */}
+          {/* Open Details Chevron */}
+          <div 
+            className="p-1 shrink-0 self-center text-neutral-300 group-hover:text-neutral-500 group-hover:translate-x-1 transition-all"
+            title="View task details"
+          >
+            <ChevronRight size={20} />
+          </div>
+        </div>
+
+        {/* Per-task action buttons: Done / Archive / Delete */}
+        <div
+          className="flex items-center gap-2 mt-4 pt-3 border-t border-neutral-100"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => onToggle(task.id, !task.completed)}
+            className={cn(
+              "flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold transition-colors active:scale-95",
+              task.completed
+                ? "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            )}
+            aria-label={task.completed ? "Mark as not done" : "Mark as done"}
+          >
+            {task.completed ? <RotateCcw size={14} /> : <CheckCircle2 size={14} />}
+            <span>{task.completed ? 'Not done' : 'Done'}</span>
+          </button>
+
+          {onArchive && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggle(task.id, !task.completed);
-              }}
-              className={cn(
-                "p-2 rounded-xl transition-all",
-                task.completed
-                  ? "text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100"
-                  : "text-neutral-400 hover:text-emerald-600 hover:bg-emerald-50 active:scale-95"
-              )}
-              title={task.completed ? "Reopen task" : "Quick complete"}
-              aria-label={task.completed ? "Reopen task" : "Quick complete"}
+              onClick={() => onArchive(task.id, !task.archived)}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors active:scale-95"
+              aria-label={task.archived ? "Unarchive task" : "Archive task"}
             >
-              {task.completed ? <RotateCcw size={16} /> : <CheckCircle2 size={16} />}
+              {task.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+              <span>{task.archived ? 'Unarchive' : 'Archive'}</span>
             </button>
+          )}
 
-            {/* Quick Action Button: Delete directly from list view */}
-            {onDelete && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmDelete(true);
-                }}
-                className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 active:bg-rose-100 rounded-xl transition-colors active:scale-95"
-                title="Quick delete task"
-                aria-label="Quick delete task"
-              >
-                <Trash2 size={16} />
-              </button>
-            )}
-
-            {/* Open Details Chevron */}
-            <div 
-              className="p-1 text-neutral-300 group-hover:text-neutral-500 group-hover:translate-x-1 transition-all"
-              title="View task details"
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 active:bg-rose-100 rounded-xl transition-colors active:scale-95"
+              title="Delete task"
+              aria-label="Delete task"
             >
-              <ChevronRight size={20} />
-            </div>
-          </div>
+              <Trash2 size={16} />
+            </button>
+          )}
         </div>
 
         {/* EXPANDABLE SUBTASKS SECTION ON MAIN SCREEN */}

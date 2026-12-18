@@ -25,7 +25,10 @@ import {
   Tag,
   Hash,
   Repeat,
-  FileText
+  FileText,
+  RotateCcw,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 import type { Task, SubTask, TaskReminder, Priority, TaskCategory, RecurrenceRule } from '../types';
 import { cn, formatTime, getGoogleMapsUrl, getGoogleCalendarUrl, downloadIcsFile, getPriorityConfig, getCategoryConfig, TASK_CATEGORIES, normalizeTag } from '../lib/utils';
@@ -42,13 +45,21 @@ interface TaskDetailsProps {
   task: Task;
   onBack: () => void;
   onUpdate: (taskId: string, updates: Partial<Task>) => void;
+  /** Marks done / not done (also starts the next one for a repeating task). */
+  onToggle?: (taskId: string, completed: boolean) => void;
+  onArchive?: (taskId: string, archived: boolean) => void;
   onDelete: (taskId: string) => void;
   userCoords?: { lat: number; lng: number } | null;
   existingTags?: string[];
 }
 
-export default function TaskDetails({ task, onBack, onUpdate, onDelete, userCoords, existingTags = [] }: TaskDetailsProps) {
+export default function TaskDetails({ task, onBack, onUpdate, onToggle, onArchive, onDelete, userCoords, existingTags = [] }: TaskDetailsProps) {
   const [isEditing, setIsEditing] = useState(false);
+
+  const setCompleted = (completed: boolean) => {
+    if (onToggle) onToggle(task.id, completed);
+    else onUpdate(task.id, { completed });
+  };
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [quickTagInput, setQuickTagInput] = useState('');
 
@@ -544,7 +555,7 @@ export default function TaskDetails({ task, onBack, onUpdate, onDelete, userCoor
             <div className="p-6 bg-white border-b border-neutral-100 space-y-6">
               <div className="flex items-start gap-4">
                 <button
-                  onClick={() => onUpdate(task.id, { completed: !task.completed })}
+                  onClick={() => setCompleted(!task.completed)}
                   className="mt-1 transition-transform active:scale-90"
                   title={task.completed ? "Mark as incomplete" : "Mark as completed"}
                 >
@@ -590,6 +601,38 @@ export default function TaskDetails({ task, onBack, onUpdate, onDelete, userCoor
                       )}
                     </div>
                   </div>
+
+                  {/* Done / Archive buttons */}
+                  <div className="flex items-center gap-2 mt-4">
+                    <button
+                      type="button"
+                      onClick={() => setCompleted(!task.completed)}
+                      className={cn(
+                        "flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors active:scale-95",
+                        task.completed
+                          ? "bg-neutral-100 text-neutral-700 hover:bg-neutral-200"
+                          : "bg-emerald-600 text-white hover:bg-emerald-700"
+                      )}
+                    >
+                      {task.completed ? <RotateCcw size={15} /> : <CheckCircle2 size={15} />}
+                      <span>{task.completed ? 'Mark as not done' : 'Mark as done'}</span>
+                    </button>
+                    {onArchive && (
+                      <button
+                        type="button"
+                        onClick={() => onArchive(task.id, !task.archived)}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 hover:bg-amber-100 transition-colors active:scale-95"
+                      >
+                        {task.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+                        <span>{task.archived ? 'Unarchive' : 'Archive'}</span>
+                      </button>
+                    )}
+                  </div>
+                  {task.archived && (
+                    <p className="text-[11px] text-amber-700 mt-2">
+                      This task is archived. It's hidden from your lists and from Google Tasks until you unarchive it.
+                    </p>
+                  )}
 
                   {/* Category Quick Switcher */}
                   <div className="flex flex-wrap items-center gap-1.5 mt-3">

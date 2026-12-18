@@ -59,6 +59,10 @@ export function useGoogleTasksSync({ user, tasks, onRemoteCompleted }: Options) 
     for (const t of tasks) {
       ids.add(t.id);
       const link = links[t.id];
+      if (t.archived) {
+        if (link) return true; // needs taking out of Google Tasks
+        continue;
+      }
       if (!link) {
         if (!t.completed) return true;
       } else if (localFp(t) !== link.localFp) {

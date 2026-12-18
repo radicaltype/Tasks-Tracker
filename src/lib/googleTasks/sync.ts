@@ -13,6 +13,9 @@
  *   finished tasks don't flood either app. Same-title open tasks on both sides
  *   are linked instead of duplicated.
  * - Google subtasks (indented tasks) are left alone for now.
+ * - Archived tasks are taken out of Google Tasks and not synced while they're
+ *   archived. They stay in Tasks-Tracker (Archived tab). Unarchiving an open
+ *   task adds it back to Google Tasks on the next sync.
  * - Safety: if a sync would delete more than half of the linked tasks
  *   (and more than 5), deletions are skipped and an error is shown instead.
  */
@@ -30,6 +33,7 @@ import { db } from '../firebase';
 import type { Task, TaskCategory } from '../../types';
 import { GoogleTasksApi, type GTask, type GTaskList, type GTaskWrite } from './api';
 import { loadState, saveState, type SyncLink, type SyncState } from './store';
+import { fromStored } from '../archive';
 
 const TITLE_MAX = 200; // Firestore rules limit
 const DESC_MAX = 2000; // Firestore rules limit
@@ -112,7 +116,7 @@ function normTitle(s: string | undefined) {
 async function loadLocalTasks(uid: string): Promise<Task[]> {
   const snap = await getDocsFromServer(query(collection(db, 'tasks'), where('userId', '==', uid)));
   const out: Task[] = [];
-  snap.forEach((d) => out.push({ id: d.id, ...(d.data() as any) } as Task));
+  snap.forEach((d) => out.push(fromStored({ id: d.id, ...(d.data() as any) } as Task)));
   return out;
 }
 
@@ -226,6 +230,17 @@ async function doSync({ uid, interactive, onRemoteCompleted }: SyncOptions): Pro
 
     if (!L && !Rw) continue; // gone on both sides
 
+    // Archived in Tasks-Tracker: take it out of Google Tasks and stop syncing it.
+    if (L?.archived) {
+      if (!Rw) continue;
+      const ok = await step(`Remove archived "${L.title}" from Google Tasks`, async () => {
+        await api.deleteTask(Rw.listId, Rw.task.id);
+        summary.deletedRemote++;
+      });
+      if (!ok) newLinks[link.localId] = link; // try again next time
+      continue;
+    }
+
     if (!L && Rw) {
       if (!allowDeletes) { newLinks[link.localId] = link; continue; }
       const ok = await step(`Delete "${Rw.task.title}" from Google Tasks`, async () => {
@@ -295,7 +310,7 @@ async function doSync({ uid, interactive, onRemoteCompleted }: SyncOptions): Pro
   }
 
   // 4. Unlinked tasks.
-  const freeLocal = locals.filter((t) => !usedLocal.has(t.id) && !t.completed);
+  const freeLocal = locals.filter((t) => !usedLocal.has(t.id) && !t.completed && !t.archived);
   const freeRemote = [...remoteById.values()].filter(
     (r) => !usedRemote.has(r.task.id) && r.task.status !== 'completed' && !r.task.parent
   );

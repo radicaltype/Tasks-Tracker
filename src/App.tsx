@@ -34,6 +34,8 @@ import { markLocalEdit } from './lib/googleTasks/store';
 import { db, auth, OperationType, handleFirestoreError } from './lib/firebase';
 import type { Task, View, TaskCategory } from './types';
 import TaskCard from './components/TaskCard';
+import ArchiveUndoBar from './components/ArchiveUndoBar';
+import { fromStored, withArchiveTag } from './lib/archive';
 import AddTaskForm from './components/AddTaskForm';
 import TaskDetails from './components/TaskDetails';
 import Dashboard from './components/Dashboard';
@@ -48,12 +50,19 @@ import { calculateNextDueDate } from './lib/recurrenceUtils';
 
 export type SortOption = 'created_desc' | 'priority_desc' | 'category_asc' | 'due_asc' | 'due_desc' | 'location';
 
-export type FilterType = 'total' | 'pending' | 'completed' | 'alerts' | 'gps' | 'recurring';
+export type FilterType = 'total' | 'pending' | 'completed' | 'archived' | 'alerts' | 'gps' | 'recurring';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tasks, setTasks] = useState<Task[]>([]);
+  // Every task, archived ones included (Google Tasks sync needs them all).
+  const [allTasks, setTasks] = useState<Task[]>([]);
+  // What the app shows and counts everywhere: archived tasks are left out.
+  // They only show on the Archived tab.
+  const tasks = useMemo(() => allTasks.filter(t => !t.archived), [allTasks]);
+  const archivedTasks = useMemo(() => allTasks.filter(t => t.archived), [allTasks]);
+  // "Archived. Undo" bar shown after archiving from the list or a task.
+  const [archiveNotice, setArchiveNotice] = useState<{ taskId: string; title: string } | null>(null);
   const [currentView, setCurrentView] = useState<View>('list');
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [filterType, setFilterType] = useState<FilterType>('pending');
@@ -165,7 +174,7 @@ export default function App() {
     return onSnapshot(q, (snapshot) => {
       const taskList: Task[] = [];
       snapshot.forEach((doc) => {
-        taskList.push({ id: doc.id, ...doc.data() } as Task);
+        taskList.push(fromStored({ id: doc.id, ...doc.data() } as Task));
       });
       setTasks(taskList);
     }, (error) => {
@@ -285,11 +294,14 @@ export default function App() {
       if (updates.location !== undefined) cleanUpdates.location = updates.location;
       if (updates.priority !== undefined) cleanUpdates.priority = updates.priority;
       if (updates.category !== undefined) cleanUpdates.category = updates.category;
-      if (updates.tags !== undefined) {
-        cleanUpdates.tags = (Array.isArray(updates.tags) ? updates.tags : [])
-          .map(normalizeTag)
-          .filter(Boolean)
-          .slice(0, 20);
+      if (updates.tags !== undefined || updates.archived !== undefined) {
+        // The archive mark is a hidden tag, so tags and archiving are saved together.
+        const current = allTasks.find(t => t.id === taskId);
+        const visible = updates.tags !== undefined
+          ? (Array.isArray(updates.tags) ? updates.tags : []).map(normalizeTag).filter(Boolean)
+          : (current?.tags || []);
+        const archived = updates.archived !== undefined ? updates.archived : !!current?.archived;
+        cleanUpdates.tags = withArchiveTag(visible, archived);
       }
       if (updates.completed !== undefined) {
         cleanUpdates.completed = updates.completed;
@@ -329,7 +341,7 @@ export default function App() {
   };
 
   const handleToggleTask = async (taskId: string, completed: boolean) => {
-    const targetTask = tasks.find(t => t.id === taskId);
+    const targetTask = allTasks.find(t => t.id === taskId);
     
     // First, update this task
     await handleUpdateTask(taskId, { completed });
@@ -337,6 +349,19 @@ export default function App() {
     // If task is being marked as completed AND has a recurrence rule, schedule next occurrence
     if (completed && targetTask) {
       await spawnNextRecurrence(targetTask);
+    }
+  };
+
+  // Archive takes a task off every list (it stays on the Archived tab and can
+  // be brought back). Unarchive puts it back where it was.
+  const handleArchiveTask = async (taskId: string, archived: boolean) => {
+    const targetTask = allTasks.find(t => t.id === taskId);
+    await handleUpdateTask(taskId, { archived });
+    if (archived) {
+      setArchiveNotice({ taskId, title: targetTask?.title || 'Task' });
+      if (currentViewRef.current === 'details') returnToList();
+    } else {
+      setArchiveNotice(null);
     }
   };
 
@@ -420,7 +445,7 @@ export default function App() {
   // Two-way sync with Google Tasks
   const googleSync = useGoogleTasksSync({
     user,
-    tasks,
+    tasks: allTasks,
     onRemoteCompleted: spawnNextRecurrence,
   });
 
@@ -441,7 +466,7 @@ export default function App() {
   }, [tasks]);
 
   const categoryCounts = useMemo(() => {
-    let baseList = tasks;
+    let baseList = filterType === 'archived' ? archivedTasks : tasks;
     if (filterType === 'pending') {
       baseList = tasks.filter(t => !t.completed);
     } else if (filterType === 'completed') {
@@ -460,12 +485,12 @@ export default function App() {
       counts[cat] = baseList.filter(t => t.category === cat).length;
     });
     return counts;
-  }, [tasks, filterType]);
+  }, [tasks, archivedTasks, filterType]);
 
   // All unique custom tags across all user tasks
   const allCustomTags = useMemo(() => {
     const tagMap = new Map<string, string>();
-    tasks.forEach(t => {
+    allTasks.forEach(t => {
       (t.tags || []).forEach(rawTag => {
         const cleaned = normalizeTag(rawTag);
         if (cleaned && !tagMap.has(cleaned.toLowerCase())) {
@@ -474,11 +499,11 @@ export default function App() {
       });
     });
     return Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b));
-  }, [tasks]);
+  }, [allTasks]);
 
   // Counts for each custom tag in the current filterType + selectedCategory context
   const tagCounts = useMemo(() => {
-    let baseList = tasks;
+    let baseList = filterType === 'archived' ? archivedTasks : tasks;
     if (filterType === 'pending') {
       baseList = baseList.filter(t => !t.completed);
     } else if (filterType === 'completed') {
@@ -503,10 +528,11 @@ export default function App() {
       ).length;
     });
     return counts;
-  }, [tasks, filterType, selectedCategory, allCustomTags]);
+  }, [tasks, archivedTasks, filterType, selectedCategory, allCustomTags]);
 
   const filteredTasks = useMemo(() => {
-    const list = tasks.filter(t => {
+    const source = filterType === 'archived' ? archivedTasks : tasks;
+    const list = source.filter(t => {
       if (filterType === 'pending') {
         if (t.completed) return false;
       } else if (filterType === 'completed') {
@@ -587,7 +613,7 @@ export default function App() {
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return timeB - timeA;
     });
-  }, [tasks, filterType, selectedCategory, selectedTag, sortBy, searchQuery]);
+  }, [tasks, archivedTasks, filterType, selectedCategory, selectedTag, sortBy, searchQuery]);
 
   if (loading) {
     return (
@@ -1053,8 +1079,8 @@ export default function App() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <div className="flex bg-neutral-200/50 p-1 rounded-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div className="flex flex-wrap bg-neutral-200/50 p-1 rounded-xl">
                   <button
                     onClick={() => setFilterType('pending')}
                     className={cn(
@@ -1081,6 +1107,15 @@ export default function App() {
                     )}
                   >
                     Completed ({completedCount})
+                  </button>
+                  <button
+                    onClick={() => setFilterType('archived')}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                      filterType === 'archived' ? "bg-white text-neutral-900 shadow-xs" : "text-neutral-500 hover:text-neutral-700"
+                    )}
+                  >
+                    Archived ({archivedTasks.length})
                   </button>
                 </div>
 
@@ -1237,6 +1272,8 @@ export default function App() {
                       ? `No tasks tagged #${selectedTag}`
                       : selectedCategory !== 'all'
                         ? `No ${selectedCategory} tasks found`
+                        : filterType === 'archived'
+                          ? 'No archived tasks'
                         : filterType === 'completed'
                           ? 'No completed tasks found'
                           : filterType === 'alerts'
@@ -1252,6 +1289,8 @@ export default function App() {
                       ? `You don't have any tasks with the "#${selectedTag}" tag matching the current filter.`
                       : selectedCategory !== 'all'
                         ? `You don't have any tasks in "${selectedCategory}" matching the current filter.`
+                        : filterType === 'archived'
+                          ? 'Tasks you archive are kept here. Tap Unarchive on one to bring it back.'
                         : filterType === 'completed'
                           ? 'Completed tasks will show up here once checked off.'
                           : filterType === 'alerts'
@@ -1283,6 +1322,7 @@ export default function App() {
                       key={task.id} 
                       task={task} 
                       onToggle={handleToggleTask}
+                      onArchive={handleArchiveTask}
                       onUpdateTask={handleUpdateTask}
                       onDelete={handleDeleteTask}
                       selectedTag={selectedTag === 'all' ? undefined : selectedTag}
@@ -1358,6 +1398,8 @@ export default function App() {
               task={selectedTask}
               onBack={returnToList}
               onUpdate={handleUpdateTask}
+              onToggle={handleToggleTask}
+              onArchive={handleArchiveTask}
               onDelete={handleDeleteTask}
               userCoords={userCoords}
               existingTags={allCustomTags}
@@ -1394,6 +1436,18 @@ export default function App() {
         onClose={() => setShowGoogleSyncModal(false)}
         sync={googleSync}
       />
+
+      {/* "Archived. Undo" bar */}
+      <AnimatePresence>
+        {archiveNotice && (
+          <ArchiveUndoBar
+            key={archiveNotice.taskId}
+            title={archiveNotice.title}
+            onUndo={() => handleArchiveTask(archiveNotice.taskId, false)}
+            onDismiss={() => setArchiveNotice(null)}
+          />
+        )}
+      </AnimatePresence>
 
       <OfflineIndicator />
     </div>

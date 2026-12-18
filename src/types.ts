@@ -84,6 +84,7 @@ export interface Task {
   completedAt?: string; // ISO string when completed
   notes?: string; // Rich text notes (HTML/formatted string for meeting minutes, project drafts, etc.)
   notesUpdatedAt?: string; // ISO string timestamp of the last note edit
+  archived?: boolean; // App-only: set from a hidden tag when tasks are read (see lib/archive.ts). Never written to Firestore.
 }
 
 export type View = 'list' | 'add' | 'details' | 'dashboard';

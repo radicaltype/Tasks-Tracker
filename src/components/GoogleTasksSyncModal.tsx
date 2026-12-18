@@ -68,6 +68,7 @@ export default function GoogleTasksSyncModal({ isOpen, onClose, sync }: Props) {
                 <li>Synced: title, description (Google "details"), due date, and done.</li>
                 <li>Google only keeps the date, so due times stay in Tasks-Tracker.</li>
                 <li>On the first sync, only tasks that aren't done yet are copied across.</li>
+                <li>Archived tasks are removed from Google Tasks and come back if you unarchive them.</li>
               </ul>
               <button
                 disabled={busy !== null}
