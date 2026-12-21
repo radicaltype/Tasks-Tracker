@@ -202,14 +202,15 @@ const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, onArchive, onClick,
             </button>
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className={cn(
-                "text-lg font-semibold text-neutral-900 truncate",
-                task.completed && "line-through text-neutral-400"
-              )}>
-                {task.title}
-              </h3>
-              <div className="flex items-center gap-1.5 shrink-0">
+            {/* Full title on its own line (wraps instead of being cut off); badges go below it */}
+            <h3 className={cn(
+              "text-lg font-semibold text-neutral-900 leading-snug break-words",
+              task.completed && "line-through text-neutral-400"
+            )}>
+              {task.title}
+            </h3>
+            {(categoryConfig || priorityConfig) && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 {categoryConfig && (
                   <span className={cn(
                     "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold tracking-tight border shrink-0",
@@ -229,7 +230,7 @@ const TaskCard: React.FC<TaskCardProps> = ({ task, onToggle, onArchive, onClick,
                   </span>
                 )}
               </div>
-            </div>
+            )}
             
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2">
               {task.dueDate && (
