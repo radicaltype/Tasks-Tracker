@@ -17,4 +17,6 @@ ext {
     rgcfaIncludeGoogle = true
     // Shared by the app (Google Tasks sync) and @capacitor-firebase/authentication
     playServicesAuthVersion = '21.3.0'
+    // Shared by the app (home-screen widgets) and @capacitor-firebase/authentication
+    firebaseAuthVersion = '24.0.1'
 }

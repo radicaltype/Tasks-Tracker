@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_list_label">Tasks</string>
+    <string name="widget_list_description">Your active tasks. Tick one off or add a new one.</string>
+    <string name="widget_quick_label">New task</string>
+    <string name="widget_quick_description">Add a task in one tap.</string>
+    <string name="widget_title">Tasks</string>
+    <string name="widget_add">Add task</string>
+    <string name="widget_mark_done">Mark %1$s as done</string>
+    <string name="widget_empty_title">All caught up</string>
+    <string name="widget_empty_text">Tap to add a task</string>
+    <string name="widget_signed_out_title">Not signed in</string>
+    <string name="widget_signed_out_text">Open Task Tracker to sign in</string>
+    <string name="widget_sign_in_short">Open the app to sign in</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_yesterday">Yesterday</string>
+    <string name="widget_overdue_prefix">Overdue, %1$s</string>
+    <string name="widget_overdue_count">%1$d overdue</string>
+    <string name="widget_due_today_count">%1$d due today</string>
+    <string name="widget_repeats">Repeats</string>
+    <plurals name="widget_active_count">
+        <item quantity="one">%d active</item>
+        <item quantity="other">%d active</item>
+    </plurals>
+    <!-- Sample rows for the widget picker preview -->
+    <string name="widget_preview_task_1">Pick up groceries</string>
+    <string name="widget_preview_meta_1">Today, 5:00 PM · Errands</string>
+    <string name="widget_preview_task_2">Send project update</string>
+    <string name="widget_preview_meta_2">Tomorrow · Work</string>
+    <string name="widget_preview_task_3">Call the dentist</string>
+    <string name="widget_preview_meta_3">Fri · Appointments</string>
+    <string name="widget_preview_summary">3 active · 1 due today</string>
+</resources>

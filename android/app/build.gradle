@@ -61,6 +61,8 @@ dependencies {
     implementation project(':capacitor-android')
     // Google AuthorizationClient, used by GoogleTasksAuthPlugin for Google Tasks sync
     implementation "com.google.android.gms:play-services-auth:$playServicesAuthVersion"
+    // Firebase sign-in on the phone, used by the widgets to save "done" while the app is closed
+    implementation "com.google.firebase:firebase-auth:$firebaseAuthVersion"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

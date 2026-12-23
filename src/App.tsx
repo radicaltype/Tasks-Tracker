@@ -47,6 +47,8 @@ import { Plus, LogOut, CheckCircle2, ListTodo, LogIn, LayoutDashboard, ArrowUpDo
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, TASK_CATEGORIES, getCategoryConfig, normalizeTag } from './lib/utils';
 import { calculateNextDueDate } from './lib/recurrenceUtils';
+import { TaskWidget, toWidgetTasks, widgetsAvailable, type WidgetLaunch } from './lib/taskWidget';
+import firebaseConfig from '../firebase-applet-config.json';
 
 export type SortOption = 'created_desc' | 'priority_desc' | 'category_asc' | 'due_asc' | 'due_desc' | 'location';
 
@@ -55,6 +57,12 @@ export type FilterType = 'total' | 'pending' | 'completed' | 'archived' | 'alert
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // True once Firebase has said who is signed in (or that nobody is)
+  const [authChecked, setAuthChecked] = useState(false);
+  // Which user's tasks have arrived from the database at least once
+  const [tasksLoadedFor, setTasksLoadedFor] = useState<string | null>(null);
+  // A home-screen widget tap waiting to be shown (add a task / open a task)
+  const [pendingWidgetLaunch, setPendingWidgetLaunch] = useState<WidgetLaunch | null>(null);
   // Every task, archived ones included (Google Tasks sync needs them all).
   const [allTasks, setTasks] = useState<Task[]>([]);
   // What the app shows and counts everywhere: archived tasks are left out.
@@ -145,6 +153,7 @@ export default function App() {
         if (!isMounted) return;
         clearTimeout(timeout);
         setUser(u);
+        setAuthChecked(true);
         setLoading(false);
       },
       (err) => {
@@ -177,6 +186,7 @@ export default function App() {
         taskList.push(fromStored({ id: doc.id, ...doc.data() } as Task));
       });
       setTasks(taskList);
+      setTasksLoadedFor(user.uid);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'tasks');
     });
@@ -448,6 +458,119 @@ export default function App() {
     tasks: allTasks,
     onRemoteCompleted: spawnNextRecurrence,
   });
+
+  // ---- Home-screen widgets (Android) ----
+  // Keep the widgets' copy of the active tasks up to date.
+  useEffect(() => {
+    if (!widgetsAvailable() || !user || tasksLoadedFor !== user.uid) return;
+    const timer = window.setTimeout(() => {
+      TaskWidget.updateTasks({
+        uid: user.uid,
+        projectId: firebaseConfig.projectId,
+        databaseId: (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || '(default)',
+        tasks: toWidgetTasks(allTasks),
+      }).catch(err => console.warn('Widget update failed:', err));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [user, allTasks, tasksLoadedFor]);
+
+  // Signed out: the widgets say so instead of showing old tasks.
+  useEffect(() => {
+    if (!widgetsAvailable() || !authChecked || user) return;
+    TaskWidget.clear().catch(() => {});
+  }, [authChecked, user]);
+
+  // Tasks ticked off on a widget: finish them the same way as in the app
+  // (next copy of a repeating task, Google Tasks sync).
+  const allTasksRef = useRef<Task[]>(allTasks);
+  allTasksRef.current = allTasks;
+  const widgetDrainBusy = useRef(false);
+  const drainWidgetCompletions = async () => {
+    if (!widgetsAvailable() || !user || tasksLoadedFor !== user.uid || widgetDrainBusy.current) return;
+    widgetDrainBusy.current = true;
+    try {
+      const { items } = await TaskWidget.takeCompleted();
+      for (const item of items || []) {
+        const task = allTasksRef.current.find(t => t.id === item.id);
+        if (!task) continue; // deleted meanwhile
+        try {
+          if (!task.completed) {
+            await handleToggleTask(task.id, true);
+          } else {
+            // The phone already saved "done"; record the edit for Google Tasks sync
+            markLocalEdit(user.uid, task.id);
+            if (task.recurrence) {
+              const seriesId = task.recurrenceParentId || task.id;
+              const nextExists = allTasksRef.current.some(o =>
+                o.id !== task.id && !o.completed &&
+                (o.recurrenceParentId || o.id) === seriesId &&
+                (o.createdAt || '') >= (item.completedAt || ''));
+              if (!nextExists) await spawnNextRecurrence(task);
+            }
+          }
+        } catch (err) {
+          console.error('Could not finish a task ticked on the widget:', err);
+        }
+      }
+    } catch (err) {
+      console.warn('Reading widget ticks failed:', err);
+    } finally {
+      widgetDrainBusy.current = false;
+    }
+  };
+  const drainWidgetRef = useRef(drainWidgetCompletions);
+  drainWidgetRef.current = drainWidgetCompletions;
+
+  useEffect(() => {
+    if (user && tasksLoadedFor === user.uid) drainWidgetRef.current();
+  }, [user, tasksLoadedFor]);
+
+  // Listen for widget taps and ticks while the app runs, and pick up the tap
+  // that opened the app.
+  useEffect(() => {
+    if (!widgetsAvailable()) return;
+    const handles: Promise<{ remove: () => Promise<void> }>[] = [];
+    handles.push(TaskWidget.addListener('widgetLaunch', (data) => {
+      if (data?.action) setPendingWidgetLaunch(data);
+    }));
+    handles.push(TaskWidget.addListener('widgetCompleted', () => drainWidgetRef.current()));
+    TaskWidget.getLaunchAction()
+      .then(data => { if (data?.action) setPendingWidgetLaunch(data); })
+      .catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') drainWidgetRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      handles.forEach(h => h.then(x => x.remove()).catch(() => {}));
+    };
+  }, []);
+
+  // Show what the widget tap asked for once the user and tasks are ready.
+  useEffect(() => {
+    const launch = pendingWidgetLaunch;
+    if (!launch) return;
+    if (launch.action === 'open') {
+      setPendingWidgetLaunch(null);
+      return;
+    }
+    if (!user) return; // waits here until they sign in
+    if (launch.action === 'add') {
+      setPendingWidgetLaunch(null);
+      openView('add');
+      return;
+    }
+    if (launch.action === 'task') {
+      if (tasksLoadedFor !== user.uid) return;
+      setPendingWidgetLaunch(null);
+      const task = allTasks.find(t => t.id === launch.taskId);
+      if (task) {
+        setSelectedTask(task);
+        openView('details');
+      }
+    }
+  }, [pendingWidgetLaunch, user, tasksLoadedFor, allTasks]);
 
   const pendingCount = useMemo(() => {
     return tasks.filter(t => !t.completed).length;

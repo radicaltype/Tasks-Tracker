@@ -33,6 +33,11 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Local plugin that gets a Google Tasks access token (see GoogleTasksAuthPlugin)
         registerPlugin(GoogleTasksAuthPlugin.class);
+        // Local plugin that feeds the home-screen widgets (see TaskWidgetPlugin)
+        registerPlugin(TaskWidgetPlugin.class);
+        // When Android rebuilds the screen after closing the app in the background,
+        // don't replay the widget tap that first opened it.
+        skipRestoredLaunchIntent = savedInstanceState != null;
         super.onCreate(savedInstanceState);
 
         if (getBridge() != null && getBridge().getWebView() != null) {
@@ -60,6 +65,21 @@ public class MainActivity extends BridgeActivity {
 
         // Prompt for essential runtime permissions (Notifications & Location) on startup if not yet granted
         requestStartupPermissionsIfNeeded();
+    }
+
+    private boolean skipRestoredLaunchIntent = false;
+
+    // Capacitor also calls this from onCreate with the starting intent, so this
+    // handles widget taps both when the app starts and when it is already open.
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (skipRestoredLaunchIntent) {
+            skipRestoredLaunchIntent = false;
+            return;
+        }
+        setIntent(intent);
+        TaskWidgetPlugin.handleLaunchIntent(intent);
     }
 
     private void requestStartupPermissionsIfNeeded() {
