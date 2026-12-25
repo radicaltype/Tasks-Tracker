@@ -92,6 +92,25 @@ jobs:
             gradle assembleDebug --stacktrace
           fi
 
+      # Print the signing key's public fingerprints (SHA-1 / SHA-256) so they can be
+      # pasted into Firebase / Google Cloud for Google Sign-In. These are public values.
+      - name: Show APK signing fingerprints
+        if: always()
+        run: |
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then echo "::warning::No APK found to fingerprint"; exit 0; fi
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          OUT=""
+          if [ -n "$APKSIGNER" ]; then OUT=$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null || true); fi
+          if [ -z "$OUT" ]; then OUT=$(keytool -printcert -jarfile "$APK" 2>/dev/null || true); fi
+          echo "$OUT"
+          SHA1=$(echo "$OUT" | grep -iE 'SHA-?1' | head -1 | grep -oE '([0-9A-Fa-f]{2}:?){20}$' | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          SHA256=$(echo "$OUT" | grep -iE 'SHA-?256' | head -1 | grep -oE '([0-9A-Fa-f]{2}:?){32}$' | tr -d ':' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          SUBJECT=$(echo "$OUT" | grep -iE 'certificate DN|Owner' | head -1)
+          echo "::notice title=Signing SHA-1::${SHA1:-not found}"
+          echo "::notice title=Signing SHA-256::${SHA256:-not found}"
+          echo "::notice title=Signing certificate::${SUBJECT:-not found}"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
